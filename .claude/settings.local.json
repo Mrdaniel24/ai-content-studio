@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:api.kie.ai)",
+      "WebFetch(domain:kie.ai)",
+      "WebFetch(domain:docs.kie.ai)",
+      "Bash(node *)",
+      "Bash(python3 \"C:\\\\Users\\\\DAZZY GRAPHICS\\\\.claude\\\\skills\\\\ui-ux-pro-max\\\\scripts\\\\search.py\" \"futuristic AI SaaS dashboard dark glassmorphism neon cyber\" --design-system -p \"AI Content Studio\" -f markdown)",
+      "Bash(python \"C:\\\\Users\\\\DAZZY GRAPHICS\\\\.claude\\\\skills\\\\ui-ux-pro-max\\\\scripts\\\\search.py\" \"futuristic AI SaaS dashboard dark glassmorphism neon cyber\" --design-system -p \"AI Content Studio\" -f markdown)",
+      "Bash(npm install *)",
+      "WebFetch(domain:developers.facebook.com)",
+      "Bash(git init *)",
+      "Bash(git remote *)",
+      "Bash(git add *)"
+    ]
+  }
+}

@@ -1,0 +1,2511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Content Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      margin: 0; padding: 0; box-sizing: border-box;
+    }
+
+    :root {
+      --bg-base:        #020308;
+      --bg-surface:     #080d1a;
+      --bg-card:        #0d1425;
+      --bg-hover:       rgba(0,212,255,0.05);
+      --border:         #1a2744;
+      --accent:         #00d4ff;
+      --accent-lit:     #40e0ff;
+      --accent-dim:     rgba(0,212,255,0.10);
+      --accent-second:  #7b2fff;
+      --accent-glow:    #00ffaa;
+      --green:          #00ffaa;
+      --red:            #ff3860;
+      --yellow:         #ffd500;
+      --text-1:         #e8f4ff;
+      --text-2:         #6b8aad;
+      --text-3:         #3a5070;
+      --sidebar-w:      260px;
+      --topbar-h:       48px;
+      --glow-cyan:      rgba(0,212,255,0.35);
+      --glow-purple:    rgba(123,47,255,0.35);
+      --glass-bg:       rgba(13,20,37,0.75);
+      --glass-border:   rgba(0,212,255,0.12);
+    }
+
+    body {
+      background: var(--bg-base);
+      color: var(--text-1);
+      font-family: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      font-size: 14px;
+    }
+
+    /* ── Animated mesh gradient background ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background:
+        radial-gradient(ellipse 60% 50% at 15% 15%, rgba(0,212,255,0.07) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 60% at 85% 80%, rgba(123,47,255,0.07) 0%, transparent 60%),
+        radial-gradient(ellipse 40% 40% at 50% 50%, rgba(0,255,170,0.03) 0%, transparent 55%);
+      animation: meshDrift 16s ease-in-out infinite alternate;
+      pointer-events: none;
+      z-index: 0;
+    }
+    /* ── Scanline overlay ── */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        0deg, transparent, transparent 3px,
+        rgba(0,212,255,0.012) 3px, rgba(0,212,255,0.012) 4px
+      );
+      pointer-events: none;
+      z-index: 1;
+    }
+    @keyframes meshDrift {
+      0%   { transform: scale(1)    translate(0%,   0%);   }
+      50%  { transform: scale(1.08) translate(1.5%, 2%);   }
+      100% { transform: scale(1.04) translate(-1%,  1.5%); }
+    }
+
+    /* ── TOP BAR ── */
+    #topbar {
+      height: var(--topbar-h);
+      background: rgba(8,13,26,0.85);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid rgba(0,212,255,0.15);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      flex-shrink: 0;
+      -webkit-app-region: drag;
+      z-index: 100;
+      position: relative;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* Hexagon logo */
+    .logo-mark {
+      width: 32px; height: 32px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-second));
+      clip-path: polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px; font-weight: 900;
+      color: #000;
+      flex-shrink: 0;
+      box-shadow: 0 0 16px var(--glow-cyan);
+      letter-spacing: 0;
+    }
+
+    .app-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-1);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .app-title span { color: var(--accent); }
+
+    .topbar-center {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--text-3);
+      letter-spacing: 0.5px;
+    }
+
+    .window-controls {
+      display: flex;
+      gap: 8px;
+      -webkit-app-region: no-drag;
+    }
+
+    .win-btn {
+      width: 13px; height: 13px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      transition: filter 0.15s, transform 0.15s;
+    }
+    .win-btn:hover { filter: brightness(1.3); transform: scale(1.1); }
+    .btn-close  { background: #ff5f57; box-shadow: 0 0 6px rgba(255,95,87,0.5); }
+    .btn-min    { background: #febc2e; box-shadow: 0 0 6px rgba(254,188,46,0.5); }
+    .btn-max    { background: #28c840; box-shadow: 0 0 6px rgba(40,200,64,0.5); }
+
+    /* ── SHELL ── */
+    #shell {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── SIDEBAR ── */
+    #sidebar {
+      width: var(--sidebar-w);
+      background: rgba(2,3,8,0.95);
+      border-right: 1px solid rgba(0,212,255,0.1);
+      display: flex;
+      flex-direction: column;
+      padding: 16px 0;
+      flex-shrink: 0;
+      overflow-y: auto;
+      position: relative;
+    }
+    /* subtle grid pattern */
+    #sidebar::before {
+      content: '';
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+      background-size: 32px 32px;
+      pointer-events: none;
+    }
+
+    .sidebar-section-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9px;
+      font-weight: 500;
+      color: var(--text-3);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      padding: 16px 20px 8px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 16px;
+      cursor: pointer;
+      color: var(--text-2);
+      transition: all 0.25s ease;
+      position: relative;
+      margin: 2px 10px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+    }
+
+    .nav-item:hover {
+      background: rgba(0,212,255,0.06);
+      color: var(--text-1);
+      border-color: rgba(0,212,255,0.1);
+    }
+
+    .nav-item.active {
+      background: rgba(0,212,255,0.08);
+      color: var(--accent);
+      border-color: rgba(0,212,255,0.15);
+      box-shadow: inset 0 0 20px rgba(0,212,255,0.04), 0 0 12px rgba(0,212,255,0.05);
+    }
+
+    .nav-item.active::before {
+      content: '';
+      position: absolute;
+      left: -1px; top: 20%; bottom: 20%;
+      width: 3px;
+      background: var(--accent);
+      border-radius: 0 3px 3px 0;
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    .nav-icon {
+      width: 22px; height: 22px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      transition: filter 0.25s;
+      color: currentColor;
+    }
+    .nav-item.active .nav-icon { filter: drop-shadow(0 0 5px var(--accent)); }
+
+    .nav-label {
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      letter-spacing: 0.2px;
+    }
+
+    .nav-badge {
+      margin-left: auto;
+      background: linear-gradient(135deg, var(--accent), var(--accent-second));
+      color: #000;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 20px;
+      font-family: 'JetBrains Mono', monospace;
+      box-shadow: 0 0 8px var(--glow-cyan);
+    }
+
+    .sidebar-spacer { flex: 1; }
+
+    .sidebar-user {
+      margin: 10px;
+      padding: 12px;
+      background: var(--glass-bg);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(10px);
+    }
+
+    .user-avatar {
+      width: 34px; height: 34px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-second));
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px;
+      flex-shrink: 0;
+      box-shadow: 0 0 12px var(--glow-cyan);
+      position: relative;
+    }
+    /* Pulsing online dot */
+    .user-avatar::after {
+      content: '';
+      position: absolute;
+      bottom: 1px; right: 1px;
+      width: 8px; height: 8px;
+      background: var(--green);
+      border-radius: 50%;
+      border: 1.5px solid var(--bg-base);
+      box-shadow: 0 0 6px var(--green);
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; box-shadow: 0 0 6px var(--green); }
+      50%       { opacity: 0.6; box-shadow: 0 0 12px var(--green); }
+    }
+
+    .user-info { flex: 1; min-width: 0; }
+    .user-name {
+      font-size: 12px; font-weight: 600; color: var(--text-1);
+      font-family: 'DM Sans', sans-serif;
+    }
+    .user-plan {
+      font-size: 10px; color: var(--green);
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* ── MAIN CONTENT (moved above) ── */
+
+    /* ── CARDS / GRID ── */
+    .card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--glass-border);
+      border-radius: 16px;
+      padding: 22px;
+      transition: all 0.3s ease;
+      position: relative;
+    }
+    .card:hover {
+      border-color: rgba(0,212,255,0.22);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 40px rgba(0,212,255,0.07);
+    }
+
+    .card-title {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      margin-bottom: 14px;
+      opacity: 0.8;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--glass-border);
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: all 0.3s ease;
+      cursor: default;
+    }
+    .stat-card:hover {
+      border-color: rgba(0,212,255,0.25);
+      transform: translateY(-3px);
+      box-shadow: 0 12px 40px rgba(0,212,255,0.08);
+    }
+
+    .stat-icon {
+      font-size: 20px;
+      width: 42px; height: 42px;
+      background: rgba(0,212,255,0.08);
+      border: 1px solid rgba(0,212,255,0.15);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    .stat-value {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--accent);
+      text-shadow: 0 0 20px rgba(0,212,255,0.4);
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--text-2);
+      letter-spacing: 0.3px;
+    }
+
+    .stat-change {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .stat-change.up   { color: var(--green); }
+    .stat-change.down { color: var(--red); }
+
+    /* Quick actions */
+    .actions-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 20px;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: 'DM Sans', sans-serif;
+      transition: all 0.25s ease;
+      -webkit-app-region: no-drag;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-second));
+      color: #000;
+      font-weight: 700;
+      box-shadow: 0 0 20px rgba(0,212,255,0.25);
+    }
+    .btn-primary:hover {
+      box-shadow: 0 0 30px rgba(0,212,255,0.45), 0 4px 20px rgba(0,212,255,0.2);
+      transform: translateY(-1px);
+      filter: brightness(1.1);
+    }
+    .btn-primary:active { transform: translateY(0); }
+
+    .btn-ghost {
+      background: rgba(13,20,37,0.6);
+      color: var(--text-1);
+      border: 1px solid rgba(0,212,255,0.15);
+      backdrop-filter: blur(10px);
+    }
+    .btn-ghost:hover {
+      background: rgba(0,212,255,0.08);
+      border-color: rgba(0,212,255,0.3);
+      color: var(--accent);
+      box-shadow: 0 0 15px rgba(0,212,255,0.1);
+    }
+
+
+    /* Modal overlay */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2,3,8,0.8);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(12px);
+    }
+    .modal-overlay.open { display: flex; }
+
+    .modal {
+      background: rgba(8,13,26,0.95);
+      backdrop-filter: blur(30px);
+      border: 1px solid rgba(0,212,255,0.2);
+      border-radius: 20px;
+      padding: 30px;
+      width: 440px;
+      max-width: 90vw;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.5), 0 0 40px rgba(0,212,255,0.05);
+      animation: modalIn 0.2s cubic-bezier(0.34,1.56,0.64,1);
+    }
+    @keyframes modalIn {
+      from { transform: scale(0.9) translateY(10px); opacity: 0; }
+      to   { transform: scale(1)   translateY(0);    opacity: 1; }
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 22px;
+    }
+    .modal-header h2 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 15px; font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 1px;
+    }
+    .modal-close {
+      background: rgba(0,212,255,0.06);
+      border: 1px solid rgba(0,212,255,0.15);
+      color: var(--text-2);
+      width: 32px; height: 32px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.2s;
+    }
+    .modal-close:hover { color: var(--red); border-color: var(--red); background: rgba(255,56,96,0.1); }
+
+    /* Platform picker inside modal */
+    .platform-picker {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .picker-item {
+      border: 1px solid rgba(0,212,255,0.12);
+      border-radius: 14px;
+      padding: 16px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.25s ease;
+      background: rgba(13,20,37,0.6);
+    }
+    .picker-item:hover {
+      border-color: rgba(0,212,255,0.35);
+      background: rgba(0,212,255,0.06);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(0,212,255,0.1);
+    }
+    .picker-item.chosen {
+      border-color: var(--accent);
+      background: rgba(0,212,255,0.08);
+      box-shadow: 0 0 20px rgba(0,212,255,0.15);
+    }
+    .picker-item.disabled { opacity: 0.3; cursor: not-allowed; }
+    .picker-emoji { display: flex; align-items: center; justify-content: center; margin-bottom: 8px; min-height: 42px; }
+    .picker-name  { font-size: 13px; font-weight: 600; }
+    .picker-tag   { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--green); margin-top: 3px; letter-spacing: 0.5px; }
+
+    /* Toast notification */
+    #toast {
+      position: fixed;
+      bottom: 28px; left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: rgba(8,13,26,0.95);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(0,212,255,0.2);
+      border-radius: 14px;
+      padding: 13px 22px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-1);
+      z-index: 2000;
+      transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1);
+      white-space: nowrap;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5), 0 0 20px rgba(0,212,255,0.1);
+    }
+    #toast.show    { transform: translateX(-50%) translateY(0); }
+    #toast.success { border-color: rgba(0,255,170,0.4); box-shadow: 0 10px 40px rgba(0,0,0,0.5), 0 0 20px rgba(0,255,170,0.15); }
+    #toast.error   { border-color: rgba(255,56,96,0.4);  box-shadow: 0 10px 40px rgba(0,0,0,0.5), 0 0 20px rgba(255,56,96,0.15); }
+    #toast.info    { border-color: rgba(0,212,255,0.4);  color: var(--accent); }
+
+
+    .platform-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--glass-border);
+      border-radius: 16px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: all 0.3s ease;
+    }
+
+    .platform-card:hover {
+      border-color: rgba(0,212,255,0.25);
+      transform: translateY(-3px);
+      box-shadow: 0 12px 40px rgba(0,212,255,0.08);
+    }
+    .platform-card.connected {
+      border-color: rgba(0,255,170,0.25);
+      box-shadow: 0 0 20px rgba(0,255,170,0.05);
+    }
+
+    .platform-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .platform-logo {
+      width: 44px; height: 44px;
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      flex-shrink: 0;
+    }
+
+    .platform-logo.ig { background: linear-gradient(135deg,#833ab4,#fd1d1d,#fcb045); }
+    .platform-logo.tt { background: #000; border: 1px solid var(--border); }
+    .platform-logo.fb { background: #1877f2; }
+    .platform-logo.yt { background: #ff0000; }
+
+    .platform-info .platform-name { font-size: 15px; font-weight: 700; }
+    .platform-info .platform-user { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+
+    .status-pill {
+      margin-left: auto;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .status-pill.connected   { background: rgba(34,197,94,0.15); color: var(--green); }
+    .status-pill.disconnected{ background: rgba(239,68,68,0.15);  color: var(--red); }
+
+    .platform-stats {
+      display: flex;
+      gap: 20px;
+    }
+    .pstat-item { font-size: 12px; color: var(--text-2); }
+    .pstat-value { font-size: 16px; font-weight: 700; color: var(--text-1); display: block; }
+
+    /* Create content form */
+    .form-group { margin-bottom: 18px; }
+
+    .form-label {
+      display: block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--text-3);
+      margin-bottom: 7px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+    }
+
+    .form-input, .form-select, .form-textarea {
+      width: 100%;
+      background: rgba(8,13,26,0.8);
+      border: 1px solid rgba(0,212,255,0.12);
+      border-radius: 10px;
+      color: var(--text-1);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 14px;
+      padding: 11px 14px;
+      outline: none;
+      transition: all 0.25s ease;
+      -webkit-app-region: no-drag;
+    }
+
+    .form-input:focus, .form-select:focus, .form-textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(0,212,255,0.12), 0 0 20px rgba(0,212,255,0.08);
+      background: rgba(0,212,255,0.03);
+    }
+
+    .form-select {
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b8aad' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 14px center;
+      cursor: pointer;
+    }
+
+    .form-textarea { resize: vertical; min-height: 90px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+    /* Output box — terminal style */
+    .output-box {
+      background: rgba(2,3,8,0.9);
+      border: 1px solid rgba(0,212,255,0.15);
+      border-radius: 12px;
+      padding: 18px;
+      min-height: 160px;
+      position: relative;
+      font-family: 'DM Sans', sans-serif;
+    }
+    .output-box::before {
+      content: '// OUTPUT';
+      position: absolute;
+      top: 10px; right: 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9px;
+      color: var(--text-3);
+      letter-spacing: 1px;
+    }
+
+    .output-placeholder {
+      color: var(--text-3);
+      font-size: 13px;
+      text-align: center;
+      padding: 30px 0;
+    }
+
+    .output-text {
+      font-size: 14px;
+      line-height: 1.75;
+      color: var(--text-1);
+      white-space: pre-wrap;
+    }
+
+    .output-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+
+    /* Spinner */
+    .spinner {
+      width: 20px; height: 20px;
+      border: 2px solid rgba(0,212,255,0.15);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+      box-shadow: 0 0 10px rgba(0,212,255,0.2);
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Analytics charts */
+    .chart-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .chart-bar-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px; color: var(--text-2); width: 70px; flex-shrink: 0;
+    }
+    .chart-bar-track {
+      flex: 1; height: 6px;
+      background: rgba(26,39,68,0.8);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .chart-bar-fill {
+      height: 100%; border-radius: 3px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-second));
+      box-shadow: 0 0 8px rgba(0,212,255,0.4);
+      transition: width 1s cubic-bezier(0.4,0,0.2,1);
+    }
+    .chart-bar-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px; color: var(--accent); font-weight: 500; width: 50px; text-align: right;
+    }
+
+    /* ── Tabs ── */
+    .tab-row {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 22px;
+      background: rgba(8,13,26,0.8);
+      border: 1px solid rgba(0,212,255,0.1);
+      border-radius: 12px;
+      padding: 4px;
+      width: fit-content;
+      backdrop-filter: blur(10px);
+    }
+    .tab-btn {
+      padding: 8px 20px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text-2);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: 'DM Sans', sans-serif;
+    }
+    .tab-btn:hover { color: var(--text-1); background: rgba(0,212,255,0.06); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(0,212,255,0.15), rgba(123,47,255,0.1));
+      color: var(--accent);
+      border: 1px solid rgba(0,212,255,0.2);
+      box-shadow: 0 0 15px rgba(0,212,255,0.1);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ── Schedule items ── */
+    .schedule-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      padding: 16px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      border-radius: 14px;
+      margin-bottom: 10px;
+      transition: all 0.25s ease;
+    }
+    .schedule-item:hover {
+      border-color: rgba(0,212,255,0.25);
+      transform: translateX(4px);
+      box-shadow: 0 4px 20px rgba(0,212,255,0.06);
+    }
+
+    .schedule-date-block {
+      text-align: center;
+      background: rgba(0,212,255,0.08);
+      border: 1px solid rgba(0,212,255,0.2);
+      border-radius: 10px;
+      padding: 8px 12px;
+      min-width: 52px;
+      flex-shrink: 0;
+    }
+    .schedule-day   { font-family: 'Orbitron', sans-serif; font-size: 20px; font-weight: 700; color: var(--accent); line-height: 1; text-shadow: 0 0 10px rgba(0,212,255,0.5); }
+    .schedule-month { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--text-2); text-transform: uppercase; margin-top: 3px; letter-spacing: 1px; }
+
+    .schedule-body { flex: 1; min-width: 0; }
+    .schedule-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .schedule-meta  { font-size: 11px; color: var(--text-3); margin-top: 3px; }
+    .schedule-preview { font-size: 12px; color: var(--text-2); margin-top: 5px; line-height: 1.5; }
+
+    .schedule-status {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 20px;
+      flex-shrink: 0;
+    }
+    .status-pending   { background: rgba(245,158,11,0.15); color: var(--yellow); }
+    .status-published { background: rgba(34,197,94,0.15);  color: var(--green); }
+
+    /* ── History item ── */
+    .history-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 16px;
+      background: var(--glass-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      border-radius: 14px;
+      margin-bottom: 8px;
+      transition: all 0.25s ease;
+    }
+    .history-item:hover {
+      border-color: rgba(0,212,255,0.2);
+      transform: translateX(4px);
+    }
+    .history-platform-badge {
+      width: 36px; height: 36px;
+      border-radius: 9px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .history-body { flex: 1; min-width: 0; }
+    .history-title { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .history-date  { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+    .history-stats { display: flex; gap: 14px; flex-shrink: 0; }
+    .hstat { font-size: 11px; color: var(--text-2); text-align: center; }
+    .hstat span { display: block; font-size: 14px; font-weight: 700; color: var(--text-1); }
+
+    /* ── Model selector pills ── */
+    .model-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+    .model-pill {
+      padding: 8px 16px;
+      border: 1px solid rgba(0,212,255,0.12);
+      border-radius: 8px;
+      background: rgba(13,20,37,0.6);
+      color: var(--text-2);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      font-family: 'DM Sans', sans-serif;
+    }
+    .model-pill:hover {
+      border-color: rgba(0,212,255,0.3);
+      color: var(--text-1);
+      background: rgba(0,212,255,0.06);
+    }
+    .model-pill.active {
+      border-color: var(--accent);
+      background: rgba(0,212,255,0.1);
+      color: var(--accent);
+      box-shadow: 0 0 15px rgba(0,212,255,0.15);
+    }
+
+    /* ── MAIN ── */
+    #main { flex: 1; overflow-y: auto; background: transparent; position: relative; z-index: 2; }
+    .page { display: none; padding: 30px 34px; }
+    .page.active { display: block; }
+    .page-header { margin-bottom: 30px; }
+    .page-header h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 20px; font-weight: 700;
+      color: var(--text-1);
+      letter-spacing: 2px; text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    .page-header p { font-size: 13px; color: var(--text-2); letter-spacing: 0.3px; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(0,212,255,0.2); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(0,212,255,0.4); }
+
+    /* Settings */
+    .settings-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 0;
+      border-bottom: 1px solid rgba(0,212,255,0.06);
+    }
+    .settings-row:last-child { border-bottom: none; }
+    .settings-row-info .settings-title { font-size: 14px; font-weight: 500; color: var(--text-1); }
+    .settings-row-info .settings-desc  { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+
+    .toggle {
+      width: 44px; height: 24px;
+      background: rgba(26,39,68,0.8);
+      border-radius: 12px;
+      position: relative;
+      cursor: pointer;
+      border: 1px solid rgba(0,212,255,0.1);
+      transition: all 0.25s ease;
+      flex-shrink: 0;
+    }
+    .toggle.on {
+      background: linear-gradient(135deg, var(--accent), var(--accent-second));
+      border-color: var(--accent);
+      box-shadow: 0 0 16px rgba(0,212,255,0.35);
+    }
+    .toggle::after {
+      content: '';
+      width: 18px; height: 18px;
+      background: #fff;
+      border-radius: 50%;
+      position: absolute;
+      top: 2px; left: 2px;
+      transition: left 0.25s cubic-bezier(0.34,1.56,0.64,1);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+    .toggle.on::after { left: 22px; }
+
+    /* Notification dot on Dashboard nav */
+    .nav-dot {
+      width: 7px; height: 7px;
+      background: var(--green);
+      border-radius: 50%;
+      margin-left: auto;
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 2.5s ease-in-out infinite;
+    }
+
+    /* Drafts */
+    .draft-item {
+      display: flex; align-items: flex-start; gap: 12px;
+      padding: 14px; background: var(--glass-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      border-radius: 12px; margin-bottom: 8px;
+      transition: all 0.25s ease;
+    }
+    .draft-item:hover { border-color: rgba(0,212,255,0.25); transform: translateX(4px); }
+    .draft-meta { flex:1; min-width:0; }
+    .draft-topic { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .draft-info  { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-3); margin-top: 3px; }
+    .draft-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+    /* Empty state */
+    .empty-state {
+      text-align: center; padding: 60px 20px; color: var(--text-3);
+    }
+    .empty-state .empty-icon {
+      font-size: 48px; margin-bottom: 14px;
+      filter: drop-shadow(0 0 10px rgba(0,212,255,0.3));
+    }
+    .empty-state h3 { font-family: 'Orbitron', sans-serif; font-size: 14px; color: var(--text-2); margin-bottom: 8px; letter-spacing: 1px; }
+    .empty-state p  { font-size: 13px; margin-bottom: 20px; }
+
+    /* Two-col layout */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+
+    /* Activity feed */
+    .activity-item {
+      display: flex; align-items: flex-start; gap: 12px;
+      padding: 12px 0; border-bottom: 1px solid rgba(0,212,255,0.05);
+    }
+    .activity-item:last-child { border-bottom: none; }
+    .activity-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
+    .activity-text { font-size: 13px; color: var(--text-1); line-height: 1.5; }
+    .activity-time { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-3); margin-top: 2px; }
+
+    /* Platform grid */
+    .platform-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+
+    /* Platform card inner */
+    .platform-header { display: flex; align-items: center; gap: 12px; }
+    .platform-logo {
+      width: 46px; height: 46px; border-radius: 13px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; flex-shrink: 0;
+    }
+    .platform-logo.ig { background: linear-gradient(135deg,#833ab4,#fd1d1d,#fcb045); box-shadow: 0 0 18px rgba(131,58,180,0.5); }
+    .platform-logo.tt { background: #010101; border: 1px solid #222; box-shadow: 0 0 18px rgba(0,212,255,0.25); }
+    .platform-logo.fb { background: #1877f2; box-shadow: 0 0 18px rgba(24,119,242,0.5); }
+    .platform-logo.yt { background: #ff0000; box-shadow: 0 0 18px rgba(255,0,0,0.5); }
+    .platform-logo svg { pointer-events: none; }
+    .platform-info .platform-name { font-size: 15px; font-weight: 700; }
+    .platform-info .platform-user { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-2); margin-top: 2px; }
+    .status-pill {
+      margin-left: auto; padding: 4px 12px;
+      border-radius: 20px; font-size: 11px; font-weight: 600;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .status-pill.connected    { background: rgba(0,255,170,0.1); color: var(--green); border: 1px solid rgba(0,255,170,0.2); }
+    .status-pill.disconnected { background: rgba(255,56,96,0.1);  color: var(--red);   border: 1px solid rgba(255,56,96,0.2); }
+    .platform-stats { display: flex; gap: 20px; }
+    .pstat-item { font-size: 12px; color: var(--text-2); }
+    .pstat-value { font-family: 'JetBrains Mono', monospace; font-size: 16px; font-weight: 500; color: var(--accent); display: block; }
+
+    /* Schedule status badges */
+    .schedule-body { flex: 1; min-width: 0; }
+    .schedule-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .schedule-meta  { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-3); margin-top: 3px; }
+    .schedule-preview { font-size: 12px; color: var(--text-2); margin-top: 5px; line-height: 1.5; }
+    .schedule-status { font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; padding: 3px 10px; border-radius: 20px; flex-shrink: 0; }
+    .status-pending   { background: rgba(255,213,0,0.1);  color: var(--yellow); border: 1px solid rgba(255,213,0,0.2); }
+    .status-published { background: rgba(0,255,170,0.1);  color: var(--green);  border: 1px solid rgba(0,255,170,0.2); }
+
+    /* History */
+    .history-platform-badge { width: 36px; height: 36px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+    .history-body { flex: 1; min-width: 0; }
+    .history-title { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .history-date  { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-3); margin-top: 2px; }
+    .history-stats { display: flex; gap: 14px; flex-shrink: 0; }
+    .hstat { font-size: 11px; color: var(--text-2); text-align: center; }
+    .hstat span { font-family: 'JetBrains Mono', monospace; display: block; font-size: 14px; font-weight: 500; color: var(--accent); }
+
+    /* KIE media tabs */
+
+    /* ── BILLING PAGE ── */
+    .billing-account-card {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 24px;
+      align-items: start;
+    }
+    .avatar-ring {
+      width: 80px; height: 80px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent-second));
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 24px; font-weight: 900; color: #000;
+      box-shadow: 0 0 30px var(--glow-cyan), 0 0 60px rgba(0,212,255,0.15);
+      flex-shrink: 0;
+    }
+    .plan-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 14px;
+      border-radius: 20px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px; font-weight: 700; letter-spacing: 1px;
+      color: #000;
+      background: linear-gradient(135deg, var(--accent), var(--accent-second));
+      box-shadow: 0 0 15px var(--glow-cyan);
+    }
+    .credits-big {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 52px; font-weight: 900;
+      color: var(--accent);
+      text-shadow: 0 0 30px rgba(0,212,255,0.6);
+      line-height: 1;
+      letter-spacing: -1px;
+    }
+    .credits-progress-wrap {
+      margin: 16px 0;
+    }
+    .credits-progress-track {
+      width: 100%; height: 10px;
+      background: rgba(26,39,68,0.8);
+      border-radius: 5px; overflow: hidden;
+    }
+    .credits-progress-fill {
+      height: 100%; border-radius: 5px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-second));
+      box-shadow: 0 0 15px rgba(0,212,255,0.4);
+      transition: width 0.8s cubic-bezier(0.4,0,0.2,1);
+      width: 0%;
+    }
+    .usage-grid {
+      display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-top: 14px;
+    }
+    .usage-cell {
+      background: rgba(8,13,26,0.7);
+      border: 1px solid rgba(0,212,255,0.1);
+      border-radius: 12px; padding: 14px;
+      text-align: center; transition: all 0.25s;
+    }
+    .usage-cell:hover { border-color: rgba(0,212,255,0.2); transform: translateY(-2px); }
+    .usage-cell-val {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 20px; font-weight: 700; color: var(--accent);
+      text-shadow: 0 0 12px rgba(0,212,255,0.4);
+    }
+    .usage-cell-label { font-size: 11px; color: var(--text-3); margin-top: 4px; font-family:'JetBrains Mono',monospace; }
+
+    .credit-log-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    .credit-log-table th {
+      font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 1.5px;
+      color: var(--text-3); text-transform: uppercase; padding: 8px 12px;
+      border-bottom: 1px solid rgba(0,212,255,0.1); text-align: left;
+    }
+    .credit-log-table td { font-size: 12px; padding: 10px 12px; color: var(--text-2); border-bottom: 1px solid rgba(0,212,255,0.05); }
+    .credit-log-table tr:last-child td { border-bottom: none; }
+    .credit-log-table tr:nth-child(even) td { background: rgba(0,212,255,0.02); }
+    .credit-action-badge {
+      font-family: 'JetBrains Mono', monospace; font-size: 10px;
+      padding: 2px 8px; border-radius: 12px; font-weight: 500;
+    }
+    .badge-video   { background: rgba(123,47,255,0.15); color: #a78bfa; border:1px solid rgba(123,47,255,0.2); }
+    .badge-image   { background: rgba(0,212,255,0.12);  color: var(--accent); border:1px solid rgba(0,212,255,0.2); }
+    .badge-caption { background: rgba(0,255,170,0.12);  color: var(--green); border:1px solid rgba(0,255,170,0.2); }
+    .badge-auto    { background: rgba(255,213,0,0.12);  color: var(--yellow); border:1px solid rgba(255,213,0,0.2); }
+
+    .extra-credits-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; }
+    .extra-card {
+      background: var(--glass-bg); backdrop-filter: blur(20px);
+      border: 1px solid var(--glass-border); border-radius: 16px;
+      padding: 22px; text-align: center; transition: all 0.3s ease;
+      position: relative;
+    }
+    .extra-card:hover { transform: translateY(-4px); box-shadow: 0 12px 40px rgba(0,212,255,0.1); }
+    .extra-card.featured {
+      border-color: rgba(0,212,255,0.35);
+      box-shadow: 0 0 30px rgba(0,212,255,0.12);
+    }
+    .extra-credits-num {
+      font-family: 'Orbitron', sans-serif; font-size: 28px; font-weight: 700;
+      color: var(--accent); text-shadow: 0 0 15px rgba(0,212,255,0.4);
+    }
+    .extra-price {
+      font-family: 'Orbitron', sans-serif; font-size: 22px; font-weight: 900;
+      color: var(--text-1); margin: 8px 0;
+    }
+    .coming-soon-overlay {
+      position: absolute; inset: 0; border-radius: 16px;
+      background: rgba(2,3,8,0.6); backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'JetBrains Mono', monospace; font-size: 11px;
+      color: var(--text-3); letter-spacing: 1px;
+    }
+
+    .plans-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; }
+    .plan-card {
+      background: var(--glass-bg); backdrop-filter: blur(20px);
+      border: 1px solid var(--glass-border); border-radius: 18px;
+      padding: 26px; display: flex; flex-direction: column; gap: 14px;
+      transition: all 0.3s ease; position: relative;
+    }
+    .plan-card:hover { transform: translateY(-6px); box-shadow: 0 16px 50px rgba(0,0,0,0.3); }
+    .plan-card.current { border-color: rgba(0,212,255,0.35); box-shadow: 0 0 30px rgba(0,212,255,0.12); }
+    .plan-card.popular { border-color: rgba(123,47,255,0.35); box-shadow: 0 0 30px rgba(123,47,255,0.12); }
+    .plan-name {
+      font-family: 'Orbitron', sans-serif; font-size: 14px; font-weight: 700;
+      letter-spacing: 2px; text-transform: uppercase;
+    }
+    .plan-price {
+      font-family: 'Orbitron', sans-serif; font-size: 36px; font-weight: 900; color: var(--text-1); line-height: 1;
+    }
+    .plan-price span { font-size: 14px; color: var(--text-3); font-family: 'DM Sans', sans-serif; }
+    .plan-credits {
+      font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--accent);
+      background: rgba(0,212,255,0.08); border: 1px solid rgba(0,212,255,0.15);
+      padding: 5px 12px; border-radius: 20px; display: inline-block;
+    }
+    .plan-features { list-style: none; flex: 1; }
+    .plan-features li {
+      font-size: 13px; color: var(--text-2); padding: 5px 0;
+      display: flex; align-items: center; gap: 8px;
+      border-bottom: 1px solid rgba(0,212,255,0.04);
+    }
+    .plan-features li:last-child { border-bottom: none; }
+    .plan-features li::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex-shrink: 0; box-shadow: 0 0 6px var(--accent); }
+    .popular-badge {
+      position: absolute; top: -12px; left: 50%; transform: translateX(-50%);
+      background: linear-gradient(135deg, var(--accent-second), var(--accent));
+      color: #000; font-family: 'Orbitron', sans-serif;
+      font-size: 9px; font-weight: 700; letter-spacing: 1px;
+      padding: 5px 16px; border-radius: 20px;
+      box-shadow: 0 0 15px var(--glow-purple);
+    }
+
+    .kie-status-bar {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      padding: 14px; margin-top: 24px;
+      font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-3);
+      border-top: 1px solid rgba(0,212,255,0.06);
+    }
+    .kie-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--green); box-shadow: 0 0 8px var(--green);
+      animation: pulse 2s ease-in-out infinite;
+    }
+    .kie-dot.offline { background: var(--red); box-shadow: 0 0 8px var(--red); animation: none; }
+
+    /* Credits low modal */
+    #modal-credits .modal { width: 400px; text-align: center; }
+
+    /* Stagger fade-in for billing cards */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .billing-stagger > * {
+      opacity: 0; animation: fadeUp 0.4s ease forwards;
+    }
+    .billing-stagger > *:nth-child(1) { animation-delay: 0.05s; }
+    .billing-stagger > *:nth-child(2) { animation-delay: 0.12s; }
+    .billing-stagger > *:nth-child(3) { animation-delay: 0.19s; }
+    .billing-stagger > *:nth-child(4) { animation-delay: 0.26s; }
+    .billing-stagger > *:nth-child(5) { animation-delay: 0.33s; }
+
+    .media-tab {
+      background: rgba(13,20,37,0.7);
+      border: 1px solid rgba(0,212,255,0.12);
+      color: var(--text-2);
+      border-radius: 8px;
+      padding: 7px 16px;
+      font-size: 12px;
+      font-family: 'DM Sans', sans-serif;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+    .media-tab.active {
+      background: linear-gradient(135deg, rgba(0,212,255,0.15), rgba(123,47,255,0.1));
+      color: var(--accent);
+      border-color: rgba(0,212,255,0.35);
+      box-shadow: 0 0 15px rgba(0,212,255,0.15);
+    }
+    .media-tab:hover:not(.active) {
+      background: rgba(0,212,255,0.06);
+      border-color: rgba(0,212,255,0.2);
+      color: var(--text-1);
+    }
+
+    #kie-media-preview video,
+    #kie-media-preview img {
+      width: 100%;
+      max-height: 380px;
+      border-radius: 8px;
+      display: block;
+      object-fit: contain;
+      background: var(--bg-base);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ── TOP BAR ── -->
+  <div id="topbar">
+    <div class="topbar-left">
+      <div class="logo-mark">ACS</div>
+      <span class="app-title">AI Content <span>Studio</span></span>
+    </div>
+    <div class="topbar-center">NEURAL INTERFACE · v2.0.0</div>
+    <div class="window-controls">
+      <button class="win-btn btn-close"  onclick="window.electronControls.close()"></button>
+      <button class="win-btn btn-min"    onclick="window.electronControls.minimize()"></button>
+      <button class="win-btn btn-max"    onclick="window.electronControls.maximize()"></button>
+    </div>
+  </div>
+
+  <!-- ── SHELL ── -->
+  <div id="shell">
+
+    <!-- ── SIDEBAR ── -->
+    <nav id="sidebar">
+      <div class="sidebar-section-label">Navigation</div>
+
+      <div class="nav-item active" data-page="dashboard">
+        <span class="nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        </span>
+        <span class="nav-label">Dashboard</span>
+        <span class="nav-dot"></span>
+      </div>
+
+      <div class="nav-item" data-page="connect">
+        <span class="nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg>
+        </span>
+        <span class="nav-label">Connect Accounts</span>
+        <span class="nav-badge">4</span>
+      </div>
+
+      <div class="nav-item" data-page="create">
+        <span class="nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        </span>
+        <span class="nav-label">Create Content</span>
+      </div>
+
+      <div class="nav-item" data-page="builder">
+        <span class="nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+        </span>
+        <span class="nav-label">Post Builder</span>
+      </div>
+
+      <div class="nav-item" data-page="analytics">
+        <span class="nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        </span>
+        <span class="nav-label">Analytics</span>
+      </div>
+
+      <div class="nav-item" data-page="billing">
+        <span class="nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+        </span>
+        <span class="nav-label">Billing</span>
+        <span class="nav-badge" id="sidebar-credits-badge">500</span>
+      </div>
+
+      <div class="sidebar-spacer"></div>
+
+      <div class="sidebar-section-label">System</div>
+
+      <div class="nav-item" data-page="settings">
+        <span class="nav-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+        </span>
+        <span class="nav-label">Settings</span>
+      </div>
+
+      <!-- User profile -->
+      <div class="sidebar-user">
+        <div class="user-avatar">D</div>
+        <div class="user-info">
+          <div class="user-name">Content Creator</div>
+          <div class="user-plan">● ONLINE · Pro</div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- ── MAIN CONTENT ── -->
+    <main id="main">
+
+      <!-- ════ DASHBOARD ════ -->
+      <div class="page active" id="page-dashboard">
+        <div class="page-header">
+          <h1>Dashboard</h1>
+          <p>Habari! Hapa kuna muhtasari wa shughuli zako za leo.</p>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon">🔗</div>
+            <div class="stat-value" id="dash-accounts">0</div>
+            <div class="stat-label">Accounts Zilizounganishwa</div>
+            <div class="stat-change up" id="dash-accounts-sub">↑ Bonyeza Connect</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">📅</div>
+            <div class="stat-value" id="dash-scheduled">0</div>
+            <div class="stat-label">Posts Zilizopangwa</div>
+            <div class="stat-change up" id="dash-scheduled-sub">— Hakuna bado</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">📝</div>
+            <div class="stat-value" id="dash-drafts">0</div>
+            <div class="stat-label">Drafts Zilizohifadhiwa</div>
+            <div class="stat-change up" id="dash-drafts-sub">— Create Content</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">✨</div>
+            <div class="stat-value" id="dash-captions">0</div>
+            <div class="stat-label">Captions Zote</div>
+            <div class="stat-change up">↑ Tengenezwa na AI</div>
+          </div>
+        </div>
+
+        <!-- Quick actions -->
+        <div class="actions-row">
+          <button class="btn btn-primary" onclick="navigate('create')">✨ Post Mpya</button>
+          <button class="btn btn-ghost"   onclick="navigate('analytics')">📊 Angalia Analytics</button>
+          <button class="btn btn-ghost"   onclick="navigate('connect')">🔗 Ongeza Account</button>
+        </div>
+
+        <!-- Two columns: Activity + Best times -->
+        <div class="two-col">
+          <div class="card">
+            <div class="card-title">Shughuli za Hivi Karibuni</div>
+
+            <div class="activity-item">
+              <div class="activity-dot" style="background:#a78bfa"></div>
+              <div>
+                <div class="activity-text">Caption mpya imetengenezwa kwa Instagram — "Travel content ya Zanzibar"</div>
+                <div class="activity-time">Dakika 15 zilizopita</div>
+              </div>
+            </div>
+            <div class="activity-item">
+              <div class="activity-dot" style="background:#22c55e"></div>
+              <div>
+                <div class="activity-text">Post imepangwa kwa TikTok — Ijumaa saa 3 asubuhi</div>
+                <div class="activity-time">Saa 1 iliyopita</div>
+              </div>
+            </div>
+            <div class="activity-item">
+              <div class="activity-dot" style="background:#f59e0b"></div>
+              <div>
+                <div class="activity-text">Facebook account imeunganishwa upya</div>
+                <div class="activity-time">Saa 3 zilizopita</div>
+              </div>
+            </div>
+            <div class="activity-item">
+              <div class="activity-dot" style="background:#ef4444"></div>
+              <div>
+                <div class="activity-text">YouTube analytics zimesasishwa</div>
+                <div class="activity-time">Jana saa 9 jioni</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Wakati Bora wa Kuposta</div>
+            <div class="chart-bar-row">
+              <span class="chart-bar-label">Instagram</span>
+              <div class="chart-bar-track"><div class="chart-bar-fill" style="width:88%"></div></div>
+              <span class="chart-bar-val">8:00 AM</span>
+            </div>
+            <div class="chart-bar-row">
+              <span class="chart-bar-label">TikTok</span>
+              <div class="chart-bar-track"><div class="chart-bar-fill" style="width:95%"></div></div>
+              <span class="chart-bar-val">7:00 PM</span>
+            </div>
+            <div class="chart-bar-row">
+              <span class="chart-bar-label">Facebook</span>
+              <div class="chart-bar-track"><div class="chart-bar-fill" style="width:72%"></div></div>
+              <span class="chart-bar-val">12:00 PM</span>
+            </div>
+            <div class="chart-bar-row">
+              <span class="chart-bar-label">YouTube</span>
+              <div class="chart-bar-track"><div class="chart-bar-fill" style="width:60%"></div></div>
+              <span class="chart-bar-val">3:00 PM</span>
+            </div>
+
+            <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border);">
+              <div class="card-title" style="margin-bottom:6px">Posts Zilizopangwa Leo</div>
+              <div style="font-size:13px; color:var(--text-2); line-height:1.8">
+                📌 IG · 8:00 AM — Travel Zanzibar<br>
+                📌 TikTok · 7:00 PM — Business tips<br>
+                📌 FB · 12:00 PM — Food photography
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ════ CONNECT ACCOUNTS ════ -->
+      <div class="page" id="page-connect">
+        <div class="page-header">
+          <h1>Connect Accounts</h1>
+          <p>Unganisha social media zako zote mahali pamoja.</p>
+        </div>
+
+        <div class="actions-row" style="margin-bottom:24px">
+          <button class="btn btn-primary" onclick="openConnectModal()">+ Ongeza Platform</button>
+          <button class="btn btn-ghost"   onclick="refreshAccounts()">↻ Refresh Zote</button>
+        </div>
+
+        <!-- Dynamic — renderer.js inajaza hapa -->
+        <div id="accounts-grid" class="platform-grid"></div>
+      </div>
+
+      <!-- ════ CREATE CONTENT ════ -->
+      <div class="page" id="page-create">
+        <div class="page-header">
+          <h1>Create Content</h1>
+          <p>Tengeneza caption, hashtags na zaidi kwa AI — sekunde chache tu.</p>
+        </div>
+
+        <div class="two-col" style="gap:20px; align-items:start">
+          <!-- Left: Form -->
+          <div>
+            <div class="card">
+              <div class="form-group">
+                <label class="form-label">Topic yako</label>
+                <input id="inp-topic" class="form-input" type="text"
+                  placeholder="Mfano: Mkakati wa biashara kwa vijana wa Afrika..." />
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label">Platform</label>
+                  <select id="inp-platform" class="form-select">
+                    <option value="Instagram">Instagram</option>
+                    <option value="TikTok">TikTok</option>
+                    <option value="Facebook">Facebook</option>
+                    <option value="YouTube">YouTube</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Niche</label>
+                  <select id="inp-niche" class="form-select">
+                    <option value="Business">Business</option>
+                    <option value="Travel">Travel</option>
+                    <option value="Food">Food</option>
+                    <option value="Fashion">Fashion</option>
+                    <option value="Tech">Tech</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Maelezo zaidi (optional)</label>
+                <textarea id="inp-extra" class="form-textarea"
+                  placeholder="Ongeza maelezo yoyote ya ziada au mwelekeo maalum..."></textarea>
+              </div>
+
+              <button id="btn-generate" class="btn btn-primary" style="width:100%; justify-content:center; padding:14px; gap:10px; font-size:14px" onclick="generateCaption()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px;flex-shrink:0">
+                  <path d="M12 2a10 10 0 0 1 10 10c0 5.52-4.48 10-10 10S2 17.52 2 12"/>
+                  <path d="M12 6v6l4 2"/>
+                  <circle cx="12" cy="12" r="1" fill="currentColor"/>
+                  <path d="M16.24 7.76l-1.42 1.42M7.76 16.24l-1.42 1.42M7.76 7.76l1.42 1.42M16.24 16.24l-1.42-1.42"/>
+                </svg>
+                Tengeneza Caption
+              </button>
+            </div>
+
+            <!-- Templates -->
+            <div class="card" style="margin-top:14px">
+              <div class="card-title">Quick Templates</div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:4px">
+                <button class="btn btn-ghost" style="font-size:12px; padding:7px 14px; gap:6px" onclick="useTemplate('Travel')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07A19.5 19.5 0 013.07 10.8a19.79 19.79 0 01-3.07-8.67A2 2 0 012.18 0h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L6.91 7.91a16 16 0 006.16 6.16l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>
+                  Travel
+                </button>
+                <button class="btn btn-ghost" style="font-size:12px; padding:7px 14px; gap:6px" onclick="useTemplate('Food')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><path d="M18 8h1a4 4 0 010 8h-1"/><path d="M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
+                  Food
+                </button>
+                <button class="btn btn-ghost" style="font-size:12px; padding:7px 14px; gap:6px" onclick="useTemplate('Business')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 00-2-2h-4a2 2 0 00-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/></svg>
+                  Business
+                </button>
+                <button class="btn btn-ghost" style="font-size:12px; padding:7px 14px; gap:6px" onclick="useTemplate('Fashion')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><path d="M20.38 3.46L16 2a4 4 0 01-8 0L3.62 3.46a2 2 0 00-1.34 2.23l.58 3.57a1 1 0 00.99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 002-2V10h2.15a1 1 0 00.99-.84l.58-3.57a2 2 0 00-1.34-2.23z"/></svg>
+                  Fashion
+                </button>
+                <button class="btn btn-ghost" style="font-size:12px; padding:7px 14px; gap:6px" onclick="useTemplate('Tech')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+                  Tech
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Output -->
+          <div>
+            <div class="card">
+              <div class="card-title">Caption Iliyotengenezwa</div>
+              <div class="output-box" id="output-box">
+                <div class="output-placeholder" id="output-placeholder">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:32px;height:32px;margin:0 auto 10px;display:block;opacity:0.3"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg>
+                  Caption yako itaonekana hapa<br>
+                  <span style="font-size:11px; margin-top:6px; display:block; opacity:0.6">Jaza fomu upande wa kushoto kisha bonyeza Tengeneza Caption</span>
+                </div>
+                <div class="output-text" id="output-text" style="display:none"></div>
+              </div>
+
+              <div class="output-actions" id="output-actions" style="display:none">
+                <button class="btn btn-primary" onclick="copyCaption()" style="gap:7px">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                  Copy
+                </button>
+                <button class="btn btn-ghost" onclick="saveDraft()" style="gap:7px">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                  Hifadhi Draft
+                </button>
+                <button class="btn btn-ghost" onclick="schedulePost()" style="gap:7px">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                  Panga Post
+                </button>
+              </div>
+
+              <!-- Refine / Improve caption -->
+              <div id="refine-box" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid rgba(0,212,255,0.1)">
+                <div style="display:flex; align-items:center; gap:7px; font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--accent); margin-bottom:10px; letter-spacing:1px; text-transform:uppercase">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><path d="M12 2a10 10 0 0110 10"/><path d="M12 6v6l4 2"/><circle cx="12" cy="12" r="1" fill="currentColor"/><path d="M2 12a10 10 0 0010-10"/></svg>
+                  AI Refine — boresha caption
+                </div>
+                <div style="display:flex; gap:8px">
+                  <input id="inp-refine" class="form-input" type="text"
+                    placeholder='Mfano: "Fanya fupi" · "Funny tone" · "Tafsiri English" · "Ongeza CTA"'
+                    onkeydown="if(event.key==='Enter') refineCaption()" />
+                  <button id="btn-refine" class="btn btn-primary" style="flex-shrink:0; padding:0 18px; gap:7px" onclick="refineCaption()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="width:15px;height:15px"><path d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.66 0 3-4.03 3-9s-1.34-9-3-9m0 18c-1.66 0-3-4.03-3-9s1.34-9 3-9"/></svg>
+                    Refine
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Posting time suggestion -->
+            <div class="card" style="margin-top:14px; display:none" id="time-suggest">
+              <div style="display:flex; align-items:center; gap:8px" class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                Wakati Bora wa Kuposta
+              </div>
+              <div id="time-suggest-text" style="font-size:13px; color:var(--text-2); line-height:1.9; font-family:'JetBrains Mono',monospace; font-size:12px"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ═══ Caption History ═══ -->
+        <div style="margin-top:24px">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px">
+            <div style="display:flex; align-items:center; gap:10px">
+              <div style="display:flex; align-items:center; gap:8px" class="card-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                Historia ya Captions
+              </div>
+              <span id="caption-history-count" style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--text-3)">0 captions</span>
+            </div>
+            <button class="btn btn-ghost" style="font-size:11px; padding:5px 12px; gap:5px" onclick="renderCaptionHistory()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px;height:12px"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
+              Refresh
+            </button>
+          </div>
+          <div id="caption-history-list">
+            <div class="empty-state" style="padding:30px">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width:40px;height:40px;margin:0 auto 12px;display:block;opacity:0.3"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <p>Captions zilizoundwa zitaonekana hapa kiotomatiki.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ═══ KIE AI — Media Generation ═══ -->
+        <div style="margin-top:24px">
+          <div class="card">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px">
+              <div>
+                <div style="display:flex; align-items:center; gap:8px" class="card-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                  Media ya AI
+                </div>
+                <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--text-3); margin-top:3px">Seedance 2.0 · GPT Image 2</div>
+              </div>
+              <div style="display:flex; gap:6px">
+                <button class="media-tab active" id="tab-video" onclick="switchMediaTab('video')" style="display:flex;align-items:center;gap:6px">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+                  Video
+                </button>
+                <button class="media-tab" id="tab-image" onclick="switchMediaTab('image')" style="display:flex;align-items:center;gap:6px">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:13px;height:13px"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                  Image
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Elezea media unayotaka kutengeneza</label>
+              <textarea id="kie-prompt" class="form-textarea" rows="3"
+                placeholder="Mfano: Mwanamke anafanya biashara ya vitenge, mwanga wa jua la asubuhi, Afrika Mashariki..."></textarea>
+            </div>
+
+            <div id="kie-video-opts" style="display:flex; gap:12px; margin-bottom:14px">
+              <div class="form-group" style="flex:1; margin-bottom:0">
+                <label class="form-label">Muda</label>
+                <select id="kie-duration" class="form-select">
+                  <option value="5">5 sekunde</option>
+                  <option value="8">8 sekunde</option>
+                  <option value="10">10 sekunde</option>
+                </select>
+              </div>
+              <div class="form-group" style="flex:1; margin-bottom:0">
+                <label class="form-label">Muundo</label>
+                <select id="kie-ratio" class="form-select">
+                  <option value="9:16">9:16 — Reels / TikTok</option>
+                  <option value="16:9">16:9 — YouTube</option>
+                  <option value="1:1">1:1 — Square</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="kie-image-opts" style="display:none; margin-bottom:14px">
+              <div class="form-group" style="margin-bottom:0">
+                <label class="form-label">Ukubwa wa Picha</label>
+                <select id="kie-size" class="form-select" style="width:220px">
+                  <option value="1:1">1:1 — Square</option>
+                  <option value="3:2">3:2 — Landscape</option>
+                  <option value="2:3">2:3 — Portrait</option>
+                </select>
+              </div>
+            </div>
+
+            <button id="btn-kie-generate" class="btn btn-primary"
+              style="width:100%; justify-content:center; padding:14px"
+              onclick="generateKieMedia()">
+              🎬 Tengeneza Video
+            </button>
+
+            <!-- Result area -->
+            <div id="kie-result" style="display:none; margin-top:18px; padding-top:18px; border-top:1px solid var(--border)">
+
+              <div id="kie-progress" style="text-align:center; padding:28px 0">
+                <span class="spinner" style="width:32px; height:32px; border-width:3px"></span>
+                <div id="kie-progress-text"
+                  style="margin-top:12px; color:var(--text-2); font-size:13px">
+                  Inatuma ombi...
+                </div>
+                <div style="font-size:11px; color:var(--text-3); margin-top:6px">
+                  Video huchukua dakika 1–3 · Image sekunde 20–60
+                </div>
+              </div>
+
+              <div id="kie-output" style="display:none">
+                <div id="kie-media-preview"></div>
+                <div class="output-actions" style="margin-top:12px">
+                  <button class="btn btn-primary" onclick="downloadKieMedia()">⬇️ Pakua</button>
+                  <button class="btn btn-ghost"   onclick="postKieToIG()">📅 Panga IG Post</button>
+                  <button class="btn btn-ghost"   onclick="copyKieUrl()">🔗 Nakili URL</button>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- Drafts zilizohifadhiwa -->
+        <div style="margin-top:24px">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px">
+            <div class="card-title" style="margin:0">Drafts Zilizohifadhiwa</div>
+            <span id="drafts-count" style="font-size:11px; color:var(--text-3)">0 drafts</span>
+          </div>
+          <div id="drafts-list">
+            <div class="empty-state" style="padding:30px">
+              <div class="empty-icon">📝</div>
+              <p>Drafts zako zitaonekana hapa. Bonyeza "Hifadhi Draft" baada ya kutengeneza caption.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ════ ANALYTICS / MANAGE ════ -->
+      <div class="page" id="page-analytics">
+        <div class="page-header">
+          <h1>Manage + Analytics</h1>
+          <p>Angalia performance, panga posts, na angalia historia ya content yako.</p>
+        </div>
+
+        <!-- Tab buttons -->
+        <div class="tab-row">
+          <button class="tab-btn active" onclick="switchTab('analytics')">◈ Takwimu</button>
+          <button class="tab-btn"        onclick="switchTab('calendar')">◷ Kalenda</button>
+          <button class="tab-btn"        onclick="switchTab('history')">◉ Historia</button>
+          <button class="tab-btn"        onclick="switchTab('autopost')">⟳ Auto Post</button>
+        </div>
+
+        <!-- ── TAB: Takwimu ── -->
+        <div class="tab-panel active" id="tab-analytics">
+          <div class="stats-grid" style="grid-template-columns: repeat(3,1fr)">
+            <div class="stat-card">
+              <div class="stat-icon">👥</div>
+              <div class="stat-value" id="ana-followers">45.5K</div>
+              <div class="stat-label">Followers Wote</div>
+              <div class="stat-change up">↑ +1.2K mwezi huu</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon">👁️</div>
+              <div class="stat-value">192K</div>
+              <div class="stat-label">Reach (Mwezi)</div>
+              <div class="stat-change up">↑ +23% vs mwezi uliopita</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon">💬</div>
+              <div class="stat-value">4.6%</div>
+              <div class="stat-label">Avg Engagement Rate</div>
+              <div class="stat-change up">↑ Juu ya wastani</div>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <div class="card-title">Followers Growth (Wiki 4)</div>
+              <div style="margin-top:8px">
+                <div class="chart-bar-row">
+                  <span class="chart-bar-label">Wiki 1</span>
+                  <div class="chart-bar-track"><div class="chart-bar-fill" style="width:55%"></div></div>
+                  <span class="chart-bar-val">+340</span>
+                </div>
+                <div class="chart-bar-row">
+                  <span class="chart-bar-label">Wiki 2</span>
+                  <div class="chart-bar-track"><div class="chart-bar-fill" style="width:70%"></div></div>
+                  <span class="chart-bar-val">+510</span>
+                </div>
+                <div class="chart-bar-row">
+                  <span class="chart-bar-label">Wiki 3</span>
+                  <div class="chart-bar-track"><div class="chart-bar-fill" style="width:62%"></div></div>
+                  <span class="chart-bar-val">+430</span>
+                </div>
+                <div class="chart-bar-row">
+                  <span class="chart-bar-label">Wiki 4</span>
+                  <div class="chart-bar-track"><div class="chart-bar-fill" style="width:90%"></div></div>
+                  <span class="chart-bar-val">+680</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Performance kwa Platform</div>
+              <div id="platform-perf-bars" style="margin-top:8px">
+                <div class="chart-bar-row">
+                  <span class="chart-bar-label">Instagram</span>
+                  <div class="chart-bar-track"><div class="chart-bar-fill" style="width:82%"></div></div>
+                  <span class="chart-bar-val">4.2%</span>
+                </div>
+                <div class="chart-bar-row">
+                  <span class="chart-bar-label">TikTok</span>
+                  <div class="chart-bar-track"><div class="chart-bar-fill" style="width:96%"></div></div>
+                  <span class="chart-bar-val">8.7%</span>
+                </div>
+                <div class="chart-bar-row">
+                  <span class="chart-bar-label">Facebook</span>
+                  <div class="chart-bar-track"><div class="chart-bar-fill" style="width:40%"></div></div>
+                  <span class="chart-bar-val">2.1%</span>
+                </div>
+                <div class="chart-bar-row">
+                  <span class="chart-bar-label">YouTube</span>
+                  <div class="chart-bar-track"><div class="chart-bar-fill" style="width:0%"></div></div>
+                  <span class="chart-bar-val">—</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:14px">
+            <div class="card-title">Posts Bora (Top 3)</div>
+            <div style="margin-top:8px">
+              <div class="activity-item">
+                <div class="activity-dot" style="background:#f59e0b"></div>
+                <div style="flex:1">
+                  <div class="activity-text">🥇 "5 Siri za Biashara nchini Tanzania" — TikTok</div>
+                  <div class="activity-time">👁 42K views · ❤️ 3.8K · 💬 240 comments</div>
+                </div>
+                <span style="color:var(--green); font-size:12px; font-weight:600">+8.9%</span>
+              </div>
+              <div class="activity-item">
+                <div class="activity-dot" style="background:#a78bfa"></div>
+                <div style="flex:1">
+                  <div class="activity-text">🥈 "Sunset ya Zanzibar 🌅" — Instagram</div>
+                  <div class="activity-time">👁 18K reach · ❤️ 2.1K · 💬 89 comments</div>
+                </div>
+                <span style="color:var(--green); font-size:12px; font-weight:600">+6.2%</span>
+              </div>
+              <div class="activity-item">
+                <div class="activity-dot" style="background:#22c55e"></div>
+                <div style="flex:1">
+                  <div class="activity-text">🥉 "Mapishi ya Pilau ya Asili" — Facebook</div>
+                  <div class="activity-time">👁 9K reach · ❤️ 870 · 💬 156 comments</div>
+                </div>
+                <span style="color:var(--green); font-size:12px; font-weight:600">+4.1%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── TAB: Kalenda ── -->
+        <div class="tab-panel" id="tab-calendar">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:18px">
+            <div>
+              <div style="font-size:15px; font-weight:700" id="cal-month-label"></div>
+              <div style="font-size:12px; color:var(--text-3); margin-top:2px" id="cal-count-label"></div>
+            </div>
+            <button class="btn btn-primary" onclick="openScheduleModal()">+ Panga Post Mpya</button>
+          </div>
+          <div id="calendar-list"></div>
+        </div>
+
+        <!-- ── TAB: Historia ── -->
+        <div class="tab-panel" id="tab-history">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:18px">
+            <div style="font-size:15px; font-weight:700">Posts Zilizopita</div>
+          </div>
+          <div id="history-list"></div>
+        </div>
+
+        <!-- ── TAB: Auto Post ── -->
+        <div class="tab-panel" id="tab-autopost">
+          <div class="two-col" style="align-items:start">
+            <div style="display:flex; flex-direction:column; gap:14px">
+              <div class="card">
+                <div class="card-title">Source ya Picha</div>
+                <div style="display:flex; flex-direction:column; gap:8px">
+                  <label style="display:flex; align-items:center; gap:10px; cursor:pointer">
+                    <input type="radio" name="auto-source" value="folder" id="auto-src-folder" checked style="accent-color:var(--accent)">
+                    <span style="font-size:13px">📁 Tumia Folder — chagua picha moja moja</span>
+                  </label>
+                  <label style="display:flex; align-items:center; gap:10px; cursor:pointer">
+                    <input type="radio" name="auto-source" value="ai" id="auto-src-ai" style="accent-color:var(--accent)">
+                    <span style="font-size:13px">✦ AI itengeneze picha mpya kila wakati</span>
+                  </label>
+                </div>
+                <div id="auto-folder-section" style="margin-top:12px">
+                  <button class="btn btn-ghost" style="width:100%; justify-content:center" onclick="document.getElementById('auto-folder-input').click()">
+                    🗂 Chagua Folder ya Picha
+                  </button>
+                  <input type="file" id="auto-folder-input" accept="image/*" multiple style="display:none" onchange="setAutoFolder(event)">
+                  <div id="auto-folder-status" style="font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--text-3); margin-top:8px">
+                    Hakuna folder iliyochaguliwa
+                  </div>
+                </div>
+                <div id="auto-ai-section" style="margin-top:12px; display:none">
+                  <div class="form-group" style="margin-bottom:0">
+                    <label class="form-label">AI Image Prompt</label>
+                    <input type="text" id="auto-ai-prompt" class="form-input"
+                      placeholder="Mfano: Professional African business content...">
+                  </div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-title">Caption</div>
+                <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px">
+                  <label style="display:flex; align-items:center; gap:10px; cursor:pointer">
+                    <input type="radio" name="auto-caption" value="ai" id="auto-cap-ai" checked style="accent-color:var(--accent)">
+                    <span style="font-size:13px">✦ AI iandike caption mpya kila post</span>
+                  </label>
+                  <label style="display:flex; align-items:center; gap:10px; cursor:pointer">
+                    <input type="radio" name="auto-caption" value="template" id="auto-cap-template" style="accent-color:var(--accent)">
+                    <span style="font-size:13px">📝 Tumia template yangu</span>
+                  </label>
+                </div>
+                <div id="auto-template-section" style="display:none">
+                  <textarea id="auto-caption-template" class="form-textarea" rows="3"
+                    placeholder="Template yako... Unaweza tumia {date} {number} {platform}"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:14px">
+              <div class="card">
+                <div class="card-title">Schedule ya Auto Post</div>
+                <div class="form-group">
+                  <label class="form-label">Frequency</label>
+                  <select id="auto-frequency" class="form-select">
+                    <option value="daily">Kila Siku</option>
+                    <option value="weekly">Kila Wiki</option>
+                    <option value="custom">Custom</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">Saa ya Kuposta</label>
+                  <input type="time" id="auto-time" class="form-input" value="08:00">
+                </div>
+                <div class="form-group" style="margin-bottom:0">
+                  <label class="form-label">Platform</label>
+                  <select id="auto-platform" class="form-select">
+                    <option value="Instagram">Instagram</option>
+                    <option value="Facebook">Facebook</option>
+                    <option value="both">Zote Mbili</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-title">Status ya Auto Posting</div>
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px">
+                  <span style="font-size:14px; font-weight:600">Auto Post</span>
+                  <div class="toggle" id="auto-toggle" onclick="toggleAutoPost()"></div>
+                </div>
+                <div id="auto-status-info" style="font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--text-3); line-height:2">
+                  <div>● Status: <span id="auto-status-label" style="color:var(--red)">IMEZIMWA</span></div>
+                  <div>● Post inayofuata: <span id="auto-next-label" style="color:var(--text-2)">—</span></div>
+                  <div>● Posts zilizopita: <span id="auto-count-label" style="color:var(--accent)">0</span></div>
+                </div>
+                <button class="btn btn-primary" style="width:100%; justify-content:center; margin-top:14px" onclick="saveAutoSettings()">
+                  ✦ Hifadhi Mipangilio
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ════ POST BUILDER ════ -->
+      <div class="page" id="page-builder">
+        <div class="page-header">
+          <h1>Post Builder</h1>
+          <p>Tengeneza post ya kuvutia na AI — visual canvas ya kweli.</p>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 400px; gap:20px; align-items:start">
+
+          <!-- Canvas preview -->
+          <div class="card" style="padding:20px">
+            <div class="card-title">Canvas Preview</div>
+            <div style="display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap">
+              <button class="btn btn-ghost" style="font-size:11px; padding:6px 12px" onclick="setCanvasSize(1080,1080)">1080×1080</button>
+              <button class="btn btn-ghost" style="font-size:11px; padding:6px 12px" onclick="setCanvasSize(1080,1920)">1080×1920 Story</button>
+              <button class="btn btn-ghost" style="font-size:11px; padding:6px 12px" onclick="setCanvasSize(1200,628)">1200×628 FB</button>
+            </div>
+            <div style="position:relative; display:flex; justify-content:center; background:rgba(0,0,0,0.5); border-radius:12px; padding:16px; border:1px solid rgba(0,212,255,0.1)">
+              <canvas id="post-canvas" width="1080" height="1080"
+                style="max-width:100%; max-height:480px; border-radius:8px; cursor:crosshair; display:block"
+                onclick="handleCanvasClick(event)">
+              </canvas>
+            </div>
+            <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap">
+              <button class="btn btn-primary" onclick="downloadCanvas()">⬇ Pakua PNG</button>
+              <button class="btn btn-ghost"   onclick="postBuilderToSchedule()">📅 Panga Post</button>
+              <button class="btn btn-ghost"   onclick="postBuilderToIG()">📸 Posta IG</button>
+            </div>
+          </div>
+
+          <!-- Controls panel -->
+          <div style="display:flex; flex-direction:column; gap:14px">
+
+            <!-- Background -->
+            <div class="card">
+              <div class="card-title">Background</div>
+              <div class="tab-row" style="margin-bottom:14px">
+                <button class="tab-btn active" id="bg-tab-color"  onclick="switchBgTab('color')">Rangi</button>
+                <button class="tab-btn"        id="bg-tab-image"  onclick="switchBgTab('image')">Picha</button>
+                <button class="tab-btn"        id="bg-tab-ai"     onclick="switchBgTab('ai')">AI</button>
+              </div>
+
+              <!-- Color tab -->
+              <div id="bg-panel-color">
+                <div class="form-row" style="margin-bottom:10px">
+                  <div class="form-group" style="margin-bottom:0">
+                    <label class="form-label">Rangi Moja</label>
+                    <input type="color" id="bg-color-solid" value="#020308"
+                      style="width:100%; height:40px; border-radius:8px; border:1px solid var(--glass-border); cursor:pointer; background:transparent"
+                      oninput="applyBgColor()" />
+                  </div>
+                  <div class="form-group" style="margin-bottom:0">
+                    <label class="form-label">Rangi 2 (gradient)</label>
+                    <input type="color" id="bg-color-grad2" value="#0d1425"
+                      style="width:100%; height:40px; border-radius:8px; border:1px solid var(--glass-border); cursor:pointer; background:transparent"
+                      oninput="applyBgColor()" />
+                  </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0">
+                  <label class="form-label">Mwelekeo</label>
+                  <select id="bg-grad-dir" class="form-select" onchange="applyBgColor()">
+                    <option value="to bottom right">↘ Diagonal</option>
+                    <option value="to bottom">↓ Vertical</option>
+                    <option value="to right">→ Horizontal</option>
+                    <option value="135deg">↗ Diagonal Alt</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Image tab -->
+              <div id="bg-panel-image" style="display:none">
+                <div style="display:flex; flex-direction:column; gap:8px">
+                  <button class="btn btn-ghost" style="width:100%; justify-content:center" onclick="document.getElementById('bg-file-input').click()">
+                    📁 Chagua Picha
+                  </button>
+                  <button class="btn btn-ghost" style="width:100%; justify-content:center" onclick="document.getElementById('bg-folder-input').click()">
+                    🗂 Chagua Folder
+                  </button>
+                  <input type="file" id="bg-file-input" accept="image/*" style="display:none" onchange="loadBgImage(event)">
+                  <input type="file" id="bg-folder-input" accept="image/*" multiple style="display:none" onchange="showFolderImages(event)">
+                  <div id="folder-grid" style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:4px"></div>
+                </div>
+              </div>
+
+              <!-- AI tab -->
+              <div id="bg-panel-ai" style="display:none">
+                <div class="form-group">
+                  <label class="form-label">Elezea Background ya AI</label>
+                  <textarea id="bg-ai-prompt" class="form-textarea" rows="2"
+                    placeholder="Mfano: Abstract neon cityscape na cyan lights..."></textarea>
+                </div>
+                <button id="btn-bg-ai" class="btn btn-primary" style="width:100%; justify-content:center" onclick="generateAIBackground()">
+                  ✦ Tengeneza na AI
+                </button>
+              </div>
+            </div>
+
+            <!-- Text overlay -->
+            <div class="card">
+              <div class="card-title">Maandishi</div>
+              <div class="form-group">
+                <label class="form-label">Andika Maneno</label>
+                <textarea id="canvas-text" class="form-textarea" rows="2"
+                  placeholder="Andika maneno yako hapa..." oninput="updateCanvasPreview()"></textarea>
+              </div>
+              <div class="form-row">
+                <div class="form-group" style="margin-bottom:0">
+                  <label class="form-label">Font</label>
+                  <select id="canvas-font" class="form-select" onchange="updateCanvasPreview()">
+                    <option value="Arial">Arial</option>
+                    <option value="Georgia">Georgia</option>
+                    <option value="Impact">Impact</option>
+                    <option value="Helvetica">Helvetica</option>
+                    <option value="Trebuchet MS">Trebuchet</option>
+                  </select>
+                </div>
+                <div class="form-group" style="margin-bottom:0">
+                  <label class="form-label">Rangi ya Maandishi</label>
+                  <input type="color" id="canvas-text-color" value="#ffffff"
+                    style="width:100%; height:38px; border-radius:8px; border:1px solid var(--glass-border); cursor:pointer; background:transparent"
+                    oninput="updateCanvasPreview()" />
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom:8px">
+                <label class="form-label">Ukubwa wa Maandishi: <span id="font-size-val">60</span>px</label>
+                <input type="range" id="canvas-font-size" min="16" max="180" value="60"
+                  style="width:100%; accent-color:var(--accent)"
+                  oninput="document.getElementById('font-size-val').textContent=this.value; updateCanvasPreview()">
+              </div>
+              <div class="form-group" style="margin-bottom:8px">
+                <label class="form-label">Mpangilio</label>
+                <div style="display:flex; gap:6px">
+                  <button class="btn btn-ghost" style="flex:1; justify-content:center; font-size:13px" onclick="setTextAlign('left'); updateCanvasPreview()">←</button>
+                  <button class="btn btn-ghost" style="flex:1; justify-content:center; font-size:13px" onclick="setTextAlign('center'); updateCanvasPreview()">↔</button>
+                  <button class="btn btn-ghost" style="flex:1; justify-content:center; font-size:13px" onclick="setTextAlign('right'); updateCanvasPreview()">→</button>
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom:0">
+                <label class="form-label">Nafasi ya Maandishi</label>
+                <div style="display:flex; gap:6px">
+                  <button class="btn btn-ghost" style="flex:1; justify-content:center; font-size:11px" onclick="setTextPos('top');    updateCanvasPreview()">Juu</button>
+                  <button class="btn btn-ghost" style="flex:1; justify-content:center; font-size:11px" onclick="setTextPos('center'); updateCanvasPreview()">Kati</button>
+                  <button class="btn btn-ghost" style="flex:1; justify-content:center; font-size:11px" onclick="setTextPos('bottom'); updateCanvasPreview()">Chini</button>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <!-- ════ BILLING ════ -->
+      <div class="page" id="page-billing">
+        <div class="page-header">
+          <h1>Billing &amp; Credits</h1>
+          <p>Simamia credits, angalia matumizi, na upgrade plan yako.</p>
+        </div>
+
+        <div class="billing-stagger">
+
+          <!-- A. Account Card -->
+          <div class="card" style="margin-bottom:16px">
+            <div class="billing-account-card">
+              <div style="display:flex; align-items:flex-start; gap:20px">
+                <div class="avatar-ring" id="bill-avatar">DM</div>
+                <div>
+                  <h2 id="bill-name" style="font-family:'Orbitron',sans-serif; font-size:18px; font-weight:700; color:var(--text-1); margin-bottom:6px">Daniel Matope</h2>
+                  <div id="bill-email" style="font-size:13px; color:var(--text-3); margin-bottom:8px">dtimoth24@gmail.com</div>
+                  <div style="font-size:12px; color:var(--text-3); margin-bottom:12px; font-family:'JetBrains Mono',monospace">Member since: <span id="bill-joined">January 2026</span></div>
+                  <span class="plan-badge" id="bill-plan-badge">⚡ STARTER</span>
+                </div>
+              </div>
+              <div style="text-align:right; min-width:210px">
+                <div style="font-size:10px; color:var(--text-3); font-family:'JetBrains Mono',monospace; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:6px">Current Balance</div>
+                <div class="credits-big" id="bill-credits">500</div>
+                <div style="font-size:12px; color:var(--text-2); margin-top:4px; font-family:'JetBrains Mono',monospace">credits remaining</div>
+                <div style="font-size:11px; color:var(--text-3); margin-top:10px; font-family:'JetBrains Mono',monospace">Next billing: <span id="bill-next">May 1, 2026</span></div>
+                <div style="height:1px; background:rgba(0,212,255,0.1); margin:14px 0"></div>
+                <div style="display:flex; justify-content:flex-end; gap:20px">
+                  <div style="text-align:center">
+                    <div style="font-size:10px; color:var(--text-3); font-family:'JetBrains Mono',monospace; margin-bottom:4px">🎬 Videos</div>
+                    <div style="font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--text-2)" id="bill-stat-videos">0 used</div>
+                  </div>
+                  <div style="text-align:center">
+                    <div style="font-size:10px; color:var(--text-3); font-family:'JetBrains Mono',monospace; margin-bottom:4px">🖼️ Images</div>
+                    <div style="font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--text-2)" id="bill-stat-images">0 used</div>
+                  </div>
+                  <div style="text-align:center">
+                    <div style="font-size:10px; color:var(--text-3); font-family:'JetBrains Mono',monospace; margin-bottom:4px">✍️ Captions</div>
+                    <div style="font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--text-2)" id="bill-stat-captions">0 used</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- B. Credits Dashboard -->
+          <div class="card" style="margin-bottom:16px">
+            <div class="card-title">⚡ Credits Usage</div>
+            <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px">
+              <div style="font-family:'JetBrains Mono',monospace; font-size:13px; color:var(--text-2)">
+                <span id="bar-used">0</span> / <span id="bar-total">500</span> credits
+              </div>
+              <div style="font-family:'JetBrains Mono',monospace; font-size:12px; color:var(--accent)" id="bar-pct">100% remaining</div>
+            </div>
+            <div class="credits-progress-wrap">
+              <div class="credits-progress-track">
+                <div class="credits-progress-fill" id="credits-bar-fill"></div>
+              </div>
+            </div>
+            <div class="usage-grid">
+              <div class="usage-cell">
+                <div style="font-size:22px; margin-bottom:6px">🎬</div>
+                <div class="usage-cell-val" id="uc-video-credits">0</div>
+                <div class="usage-cell-label">Video Credits</div>
+                <div style="font-size:11px; color:var(--text-3); margin-top:4px; font-family:'JetBrains Mono',monospace" id="uc-video-count">0 generated</div>
+              </div>
+              <div class="usage-cell">
+                <div style="font-size:22px; margin-bottom:6px">🖼️</div>
+                <div class="usage-cell-val" id="uc-image-credits">0</div>
+                <div class="usage-cell-label">Image Credits</div>
+                <div style="font-size:11px; color:var(--text-3); margin-top:4px; font-family:'JetBrains Mono',monospace" id="uc-image-count">0 generated</div>
+              </div>
+              <div class="usage-cell">
+                <div style="font-size:22px; margin-bottom:6px">✍️</div>
+                <div class="usage-cell-val" id="uc-caption-credits">0</div>
+                <div class="usage-cell-label">Caption Credits</div>
+                <div style="font-size:11px; color:var(--text-3); margin-top:4px; font-family:'JetBrains Mono',monospace" id="uc-caption-count">0 generated</div>
+              </div>
+            </div>
+            <div style="margin-top:22px">
+              <div style="font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--text-3); letter-spacing:1.5px; text-transform:uppercase; margin-bottom:10px">Credit History</div>
+              <table class="credit-log-table">
+                <thead>
+                  <tr>
+                    <th>Action</th>
+                    <th>Credits</th>
+                    <th>Description</th>
+                    <th>Date</th>
+                  </tr>
+                </thead>
+                <tbody id="credit-log-body">
+                  <tr><td colspan="4" style="text-align:center; padding:28px; color:var(--text-3)">Bado hujatumia credits</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- C. Extra Credits -->
+          <div class="card" style="margin-bottom:16px">
+            <div style="margin-bottom:18px">
+              <div class="card-title">💳 Buy Extra Credits</div>
+              <div style="font-size:13px; color:var(--text-2)">Credits hazimalizi — zinaongezeka kwenye salio lako lolote</div>
+            </div>
+            <div class="extra-credits-grid">
+              <div class="extra-card">
+                <div class="extra-credits-num">+200</div>
+                <div style="font-size:12px; color:var(--text-3); font-family:'JetBrains Mono',monospace; margin:4px 0">credits</div>
+                <div class="extra-price">$3</div>
+                <button class="btn btn-primary" style="width:100%; justify-content:center; margin-top:10px">Buy Now</button>
+                <div class="coming-soon-overlay">🔒 Coming Soon</div>
+              </div>
+              <div class="extra-card featured" style="padding-top:32px">
+                <div style="position:absolute; top:-12px; left:50%; transform:translateX(-50%); background:linear-gradient(135deg,var(--accent-second),var(--accent)); color:#000; font-family:'Orbitron',sans-serif; font-size:9px; font-weight:700; letter-spacing:1px; padding:5px 16px; border-radius:20px; box-shadow:0 0 14px var(--glow-purple); white-space:nowrap">BEST VALUE</div>
+                <div class="extra-credits-num">+600</div>
+                <div style="font-size:12px; color:var(--text-3); font-family:'JetBrains Mono',monospace; margin:4px 0">credits</div>
+                <div class="extra-price">$12</div>
+                <div style="font-size:11px; color:var(--green); font-family:'JetBrains Mono',monospace; margin-bottom:6px">Saves 33%</div>
+                <button class="btn btn-primary" style="width:100%; justify-content:center; margin-top:2px">Buy Now</button>
+                <div class="coming-soon-overlay">🔒 Coming Soon</div>
+              </div>
+              <div class="extra-card">
+                <div class="extra-credits-num">+1200</div>
+                <div style="font-size:12px; color:var(--text-3); font-family:'JetBrains Mono',monospace; margin:4px 0">credits</div>
+                <div class="extra-price">$20</div>
+                <div style="font-size:11px; color:var(--green); font-family:'JetBrains Mono',monospace; margin-bottom:6px">Saves 44%</div>
+                <button class="btn btn-primary" style="width:100%; justify-content:center; margin-top:2px">Buy Now</button>
+                <div class="coming-soon-overlay">🔒 Coming Soon</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- D. Plans -->
+          <div class="card" style="margin-bottom:16px">
+            <div style="margin-bottom:20px">
+              <div class="card-title">🚀 Choose Your Plan</div>
+              <div style="font-size:13px; color:var(--text-2)">Upgrade wakati wowote — credits zinaongezeka mara moja</div>
+            </div>
+            <div class="plans-grid" id="plans-grid">
+              <!-- Rendered by JS -->
+            </div>
+          </div>
+
+          <!-- KIE Status Footer -->
+          <div class="kie-status-bar">
+            <div class="kie-dot" id="kie-status-dot"></div>
+            <span>Powered by KIE AI</span>
+            <span id="kie-status-text" style="color:var(--green)">● Online</span>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ════ SETTINGS ════ -->
+      <div class="page" id="page-settings">
+        <div class="page-header">
+          <h1>Settings</h1>
+          <p>Sanidi AI Content Studio kulingana na mahitaji yako.</p>
+        </div>
+
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-title">AI Configuration</div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <div class="settings-title">Claude API Key</div>
+              <div class="settings-desc">Pata key bure: console.anthropic.com</div>
+            </div>
+            <input class="form-input" type="password" placeholder="sk-ant-..." style="width:260px" id="inp-api-key" />
+          </div>
+
+          <div class="settings-row" style="flex-direction:column; align-items:flex-start; gap:10px">
+            <div class="settings-row-info">
+              <div class="settings-title">AI Model</div>
+              <div class="settings-desc">Haiku = haraka & nafuu · Sonnet = ubora wa juu</div>
+            </div>
+            <div class="model-pills">
+              <button class="model-pill active" id="pill-haiku"
+                onclick="selectModel('claude-haiku-4-5-20251001', this)">
+                ⚡ Haiku — Haraka
+              </button>
+              <button class="model-pill" id="pill-sonnet"
+                onclick="selectModel('claude-sonnet-4-6', this)">
+                ✨ Sonnet — Ubora wa Juu
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <div class="settings-title">Lugha ya Default</div>
+              <div class="settings-desc">Captions zitengenezwe kwa lugha gani</div>
+            </div>
+            <select class="form-select" style="width:190px" id="inp-language">
+              <option value="Kiswahili">🇹🇿 Kiswahili</option>
+              <option value="English">🇬🇧 English</option>
+              <option value="Kiswahili + English">🌍 Kiswahili + English</option>
+            </select>
+          </div>
+
+          <div style="margin-top:14px">
+            <button class="btn btn-primary" onclick="saveSettings()">💾 Hifadhi Mabadiliko</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-title">Notifications</div>
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <div class="settings-title">Post Reminders</div>
+              <div class="settings-desc">Kukumbusha kabla ya post iliyopangwa</div>
+            </div>
+            <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <div class="settings-title">Analytics Reports</div>
+              <div class="settings-desc">Ripoti ya kila wiki kwa email</div>
+            </div>
+            <div class="toggle" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <div class="settings-title">Auto-save Drafts</div>
+              <div class="settings-desc">Hifadhi drafts moja kwa moja</div>
+            </div>
+            <div class="toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">App Info</div>
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <div class="settings-title">Version</div>
+              <div class="settings-desc">AI Content Studio</div>
+            </div>
+            <span style="color:var(--text-2); font-size:13px">v1.0.0</span>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-info">
+              <div class="settings-title">Platform</div>
+            </div>
+            <span style="color:var(--text-2); font-size:13px">Windows 11</span>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- ════ CONNECT ACCOUNT MODAL ════ -->
+  <div class="modal-overlay" id="modal-connect">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Unganisha Platform</h2>
+        <button class="modal-close" onclick="closeConnectModal()">✕</button>
+      </div>
+
+      <p style="font-size:13px; color:var(--text-2); margin-bottom:18px">
+        Chagua platform unayotaka kuunganisha:
+      </p>
+
+      <div class="platform-picker" id="platform-picker">
+        <div class="picker-item" id="pick-Instagram" onclick="pickPlatform('Instagram')">
+          <span class="picker-emoji">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="width:40px;height:40px"><defs><linearGradient id="ig-m" x1="0%" y1="100%" x2="100%" y2="0%"><stop offset="0%" stop-color="#f09433"/><stop offset="25%" stop-color="#e6683c"/><stop offset="50%" stop-color="#dc2743"/><stop offset="75%" stop-color="#cc2366"/><stop offset="100%" stop-color="#bc1888"/></linearGradient></defs><path fill="url(#ig-m)" d="M12 0C8.74 0 8.333.015 7.053.072 5.775.132 4.905.333 4.14.63c-.789.306-1.459.717-2.126 1.384S.935 3.35.63 4.14C.333 4.905.131 5.775.072 7.053.012 8.333 0 8.74 0 12c0 3.259.014 3.668.072 4.948.06 1.277.261 2.148.558 2.913.306.788.717 1.459 1.384 2.126.667.666 1.336 1.079 2.126 1.384.766.296 1.636.499 2.913.558C8.333 23.988 8.74 24 12 24s3.667-.015 4.947-.072c1.277-.06 2.148-.262 2.913-.558.788-.306 1.459-.718 2.126-1.384.666-.667 1.079-1.335 1.384-2.126.296-.765.499-1.636.558-2.913.06-1.28.072-1.689.072-4.948 0-3.259-.014-3.667-.072-4.947-.06-1.277-.262-2.149-.558-2.913-.306-.789-.718-1.459-1.384-2.126C21.319 1.347 20.651.935 19.86.63c-.765-.297-1.636-.499-2.913-.558C15.667.012 15.26 0 12 0zm0 2.16c3.203 0 3.585.016 4.85.071 1.17.055 1.805.249 2.227.415.562.217.96.477 1.382.896.419.42.679.819.896 1.381.164.422.36 1.057.413 2.227.057 1.266.07 1.646.07 4.85s-.015 3.585-.074 4.85c-.061 1.17-.256 1.805-.421 2.227-.224.562-.479.96-.899 1.382-.419.419-.824.679-1.38.896-.42.164-1.065.36-2.235.413-1.274.057-1.649.07-4.859.07-3.211 0-3.586-.015-4.859-.074-1.171-.061-1.816-.256-2.236-.421-.569-.224-.96-.479-1.379-.899-.421-.419-.69-.824-.9-1.38-.165-.42-.359-1.065-.42-2.235-.045-1.26-.061-1.649-.061-4.844 0-3.196.016-3.586.061-4.861.061-1.17.255-1.814.42-2.234.21-.57.479-.96.9-1.381.419-.419.81-.689 1.379-.898.42-.166 1.051-.361 2.221-.421 1.275-.045 1.65-.06 4.859-.06zm0 3.678c-3.405 0-6.162 2.76-6.162 6.162 0 3.405 2.76 6.162 6.162 6.162 3.405 0 6.162-2.76 6.162-6.162 0-3.405-2.76-6.162-6.162-6.162zM12 16c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
+          </span>
+          <div class="picker-name">Instagram</div>
+          <div class="picker-tag" style="color:var(--accent-lit); font-size:9px">🔐 Real OAuth</div>
+        </div>
+        <div class="picker-item" id="pick-TikTok" onclick="pickPlatform('TikTok')">
+          <span class="picker-emoji">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="width:40px;height:40px"><path fill="white" d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1V9.01a6.27 6.27 0 00-.79-.05 6.34 6.34 0 00-6.34 6.34 6.34 6.34 0 006.34 6.34 6.34 6.34 0 006.33-6.34l-.02-8.59a8.28 8.28 0 004.84 1.55V4.83a4.85 4.85 0 01-1.05-.14z"/></svg>
+          </span>
+          <div class="picker-name">TikTok</div>
+          <div class="picker-tag" style="color:var(--accent-lit); font-size:9px">🔐 Real OAuth</div>
+        </div>
+        <div class="picker-item" id="pick-Facebook" onclick="pickPlatform('Facebook')">
+          <span class="picker-emoji">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="width:40px;height:40px"><path fill="#1877F2" d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+          </span>
+          <div class="picker-name">Facebook</div>
+          <div class="picker-tag" style="color:var(--accent-lit); font-size:9px">🔐 Real OAuth</div>
+        </div>
+        <div class="picker-item" id="pick-YouTube" onclick="pickPlatform('YouTube')">
+          <span class="picker-emoji">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="width:40px;height:40px"><path fill="#FF0000" d="M23.495 6.205a3.007 3.007 0 00-2.088-2.088c-1.87-.501-9.396-.501-9.396-.501s-7.507-.01-9.396.501A3.007 3.007 0 00.527 6.205a31.247 31.247 0 00-.522 5.805 31.247 31.247 0 00.522 5.783 3.007 3.007 0 002.088 2.088c1.868.502 9.396.502 9.396.502s7.506 0 9.396-.502a3.007 3.007 0 002.088-2.088 31.247 31.247 0 00.5-5.783 31.247 31.247 0 00-.5-5.805zM9.609 15.601V8.408l6.264 3.602z"/></svg>
+          </span>
+          <div class="picker-name">YouTube</div>
+          <div class="picker-tag"></div>
+        </div>
+      </div>
+
+      <!-- Username input -->
+      <div id="modal-form" style="display:none">
+        <div class="form-group">
+          <label class="form-label">Username / Page name</label>
+          <input id="modal-username" class="form-input" type="text"
+            placeholder="@jina_lako" autocomplete="off" />
+        </div>
+        <div style="display:flex; gap:10px; margin-top:4px">
+          <button class="btn btn-ghost" style="flex:1; justify-content:center" onclick="cancelPick()">Rudi</button>
+          <button id="btn-do-connect" class="btn btn-primary" style="flex:2; justify-content:center" onclick="doConnect()">
+            🔗 Unganisha
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ SCHEDULE POST MODAL ════ -->
+  <div class="modal-overlay" id="modal-schedule">
+    <div class="modal" style="width:500px">
+      <div class="modal-header">
+        <h2>📅 Panga Post</h2>
+        <button class="modal-close" onclick="closeScheduleModal()">✕</button>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Platform</label>
+        <select id="sched-platform" class="form-select"></select>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Tarehe</label>
+          <input id="sched-date" class="form-input" type="date" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Saa</label>
+          <input id="sched-time" class="form-input" type="time" value="08:00" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Caption / Maelezo ya Post</label>
+        <textarea id="sched-caption" class="form-textarea" style="min-height:110px"
+          placeholder="Weka caption au maelezo mafupi ya post yako..."></textarea>
+      </div>
+
+      <div style="display:flex; gap:10px; margin-top:4px">
+        <button class="btn btn-ghost" style="flex:1; justify-content:center"
+          onclick="closeScheduleModal()">Ghairi</button>
+        <button class="btn btn-primary" style="flex:2; justify-content:center"
+          onclick="doSchedule()">📅 Panga Sasa</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ CREDITS LOW MODAL ════ -->
+  <div class="modal-overlay" id="modal-credits">
+    <div class="modal" style="width:420px; text-align:center; padding:36px 32px">
+      <div style="font-size:52px; margin-bottom:14px; filter:drop-shadow(0 0 20px rgba(0,212,255,0.5))">⚡</div>
+      <h2 style="font-family:'Orbitron',sans-serif; font-size:18px; font-weight:700; color:var(--accent); margin-bottom:10px; text-shadow:0 0 20px rgba(0,212,255,0.4)">Credits Zimekwisha!</h2>
+      <p style="color:var(--text-2); font-size:13px; margin-bottom:6px">
+        Unahitaji <span id="credits-needed" style="color:var(--accent); font-family:'JetBrains Mono',monospace; font-size:15px">0</span> credits kwa action hii.
+      </p>
+      <p style="color:var(--text-3); font-size:12px; margin-bottom:24px; font-family:'JetBrains Mono',monospace">
+        Salio lako: <span id="credits-balance" style="color:var(--yellow)">0</span> credits
+      </p>
+      <div style="display:flex; gap:10px; justify-content:center">
+        <button class="btn btn-ghost" style="flex:1; justify-content:center"
+          onclick="closeCreditsModal(); navigate('billing')">💳 Nunua Credits</button>
+        <button class="btn btn-primary" style="flex:1; justify-content:center"
+          onclick="closeCreditsModal(); navigate('billing')">🚀 Upgrade Plan</button>
+      </div>
+      <button class="modal-close" onclick="closeCreditsModal()" style="position:absolute; top:14px; right:14px">✕</button>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast"></div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
